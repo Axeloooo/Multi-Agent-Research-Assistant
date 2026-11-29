@@ -49,5 +49,10 @@ def test_agent_builder_return_types_resolve(
             )
         assert "web_search exactly once" in str(agent_options[0]["system_prompt"])
         assert "scrape_url exactly once" in str(agent_options[1]["system_prompt"])
+        assert [tool.name for tool in agent_options[1]["tools"]] == ["scrape_url"]
+
+        scoped = object()
+        assert agents.build_reader_agent(scraper=scoped) is fake_agent
+        assert agent_options[2]["tools"] == [scoped]
     finally:
         sys.modules.pop("src.agents.agents", None)
