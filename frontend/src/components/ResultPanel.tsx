@@ -1,7 +1,14 @@
-import Markdown from "react-markdown";
+import Markdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
 
 import type { RunSnapshot } from "../useResearchRun";
+
+// Reports are model-written and may echo prompt-injected text. Rendering
+// images would make the browser fetch attacker-chosen URLs (data exfiltration),
+// so show the alt text instead of loading anything.
+const markdownComponents: Components = {
+  img: ({ alt }) => (alt ? <span>{`[image: ${alt}]`}</span> : null)
+};
 
 interface ResultPanelProps {
   snapshot: RunSnapshot | null;
@@ -39,7 +46,9 @@ export function ResultPanel({ snapshot }: ResultPanelProps) {
         <article className="min-h-72 p-6">
           {snapshot?.report ? (
             <div className="markdown-body">
-              <Markdown remarkPlugins={[remarkGfm]}>{snapshot.report}</Markdown>
+              <Markdown remarkPlugins={[remarkGfm]} components={markdownComponents}>
+                {snapshot.report}
+              </Markdown>
             </div>
           ) : (
             <EmptyOutput label="The Writer will stream the report here." />
@@ -49,7 +58,9 @@ export function ResultPanel({ snapshot }: ResultPanelProps) {
           <p className="eyebrow">Critic notes</p>
           {snapshot?.critique ? (
             <div className="markdown-body mt-4 text-sm">
-              <Markdown remarkPlugins={[remarkGfm]}>{snapshot.critique}</Markdown>
+              <Markdown remarkPlugins={[remarkGfm]} components={markdownComponents}>
+                {snapshot.critique}
+              </Markdown>
             </div>
           ) : (
             <EmptyOutput label="Quality checks and gaps will appear here." />

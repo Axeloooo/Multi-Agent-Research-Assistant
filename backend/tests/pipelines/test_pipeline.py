@@ -2,6 +2,7 @@ import asyncio
 import sys
 from types import ModuleType
 from typing import Any
+from unittest.mock import Mock
 from uuid import uuid4
 
 import pytest
@@ -256,8 +257,14 @@ def test_default_dependencies_keep_tool_urls_internal_and_browser_output_safe(
             ]
         }
     )
+    reader_scrapers: list[Any] = []
+
+    def build_reader_agent(scraper: Any) -> Agent:
+        reader_scrapers.append(scraper)
+        return reader_agent
+
     fake_agents.build_search_agent = lambda: search_agent
-    fake_agents.build_reader_agent = lambda: reader_agent
+    fake_agents.build_reader_agent = build_reader_agent
     fake_agents.build_writer_chain = lambda: Chain(["Report"])
     fake_agents.build_critic_chain = lambda: Chain(["Critique"])
     monkeypatch.setitem(sys.modules, "src.agents.agents", fake_agents)
@@ -274,6 +281,61 @@ def test_default_dependencies_keep_tool_urls_internal_and_browser_output_safe(
     assert "https://example.com/source" in reader_prompt
     assert "https://example.com/source" not in str(result)
     assert "private scraped page" not in str(result)
+
+
+def test_default_reader_may_only_scrape_one_search_result_url(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from src.pipelines.pipeline import run_research_pipeline
+    from src.tools import tools
+
+    class Agent:
+        def __init__(self, messages: list[Any]) -> None:
+            self.messages = messages
+
+        def invoke(
+            self, payload: dict[str, Any], config: dict[str, Any]
+        ) -> dict[str, list[Any]]:
+            return {"messages": self.messages}
+
+    class Chain:
+        async def astream(self, payload: dict[str, str]):
+            yield "Done"
+
+    scrape = Mock(return_value="page text")
+    monkeypatch.setattr(tools, "_scrape", scrape)
+    reader_scrapers: list[Any] = []
+
+    def build_reader_agent(scraper: Any) -> Agent:
+        reader_scrapers.append(scraper)
+        return Agent([AIMessage(content="Reader summary")])
+
+    fake_agents = ModuleType("src.agents.agents")
+    fake_agents.build_search_agent = lambda: Agent(
+        [
+            ToolMessage(
+                content="Title: A\nURL: https://example.com/source\nSnippet: s\n",
+                tool_call_id="search-call",
+            ),
+            AIMessage(content="Also see URL: http://169.254.169.254/latest/"),
+        ]
+    )
+    fake_agents.build_reader_agent = build_reader_agent
+    fake_agents.build_writer_chain = Chain
+    fake_agents.build_critic_chain = Chain
+    monkeypatch.setitem(sys.modules, "src.agents.agents", fake_agents)
+
+    run_research_pipeline("scrape http://169.254.169.254/latest/meta-data/")
+
+    [scraper] = reader_scrapers
+    assert scraper.name == "scrape_url"
+    injected = scraper.invoke({"url": "http://169.254.169.254/latest/"})
+    assert "not returned by web search" in injected
+    assert scraper.invoke({"url": "https://example.com/source"}) == (
+        "The scrape limit for this run has been reached. "
+        "Summarize the content already retrieved."
+    )
+    scrape.assert_not_called()
 
 
 def test_default_dependencies_emit_safe_tool_lifecycle_activity(
@@ -301,7 +363,7 @@ def test_default_dependencies_emit_safe_tool_lifecycle_activity(
 
     fake_agents = ModuleType("src.agents.agents")
     fake_agents.build_search_agent = lambda: Agent("Search", emit_tool_activity=True)
-    fake_agents.build_reader_agent = lambda: Agent("Reader")
+    fake_agents.build_reader_agent = lambda scraper: Agent("Reader")
     fake_agents.build_writer_chain = Chain
     fake_agents.build_critic_chain = Chain
     monkeypatch.setitem(sys.modules, "src.agents.agents", fake_agents)
