@@ -73,6 +73,14 @@ a 45-second deadline, and Tavily requests time out after 30 seconds. A failed
 stage produces a safe terminal error and skips later stages. Disconnecting a
 browser does not cancel a run; use the explicit Cancel research action instead.
 
+The Reader may scrape one page per run, and only a URL returned by that run's
+web search. `scrape_url` accepts only `http`/`https` URLs whose host resolves
+to public addresses: loopback, private, link-local, multicast and cloud
+metadata ranges are refused, both before the request and again on the
+connected socket. Each redirect hop is checked (at most 5), environment
+proxies are ignored, and responses are capped at 2 MB. Reports and critiques
+show image alt text instead of loading remote images.
+
 ## Local setup
 
 Prerequisites: Git, Python 3.14.7 (managed by `pyenv`), Node.js 22.13+ and npm

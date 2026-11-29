@@ -8,6 +8,7 @@ from langchain.agents.middleware.types import (
     OutputAgentState,
 )
 from langchain.chat_models import BaseChatModel, init_chat_model
+from langchain_core.tools import BaseTool
 from langchain_core.output_parsers import StrOutputParser
 from langchain_core.prompts import ChatPromptTemplate
 from langchain_core.runnables import RunnableSerializable
@@ -39,15 +40,19 @@ def build_search_agent() -> AgentGraph:
     )
 
 
-def build_reader_agent() -> AgentGraph:
+def build_reader_agent(scraper: BaseTool = scrape_url) -> AgentGraph:
     """Build a reader agent that can scrape web pages.
+
+    Args:
+        scraper: The ``scrape_url`` tool to expose, such as a per-run tool that
+            only accepts this run's search result URLs.
 
     Returns:
         An agent configured with the web scraping tool.
     """
     return create_agent(
         model="google_genai:gemini-3.5-flash-lite",
-        tools=[scrape_url],
+        tools=[scraper],
         system_prompt=(
             "You are a research reader agent. Call scrape_url exactly once for "
             "the most relevant URL supplied by the user, then summarize the "
