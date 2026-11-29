@@ -158,7 +158,12 @@ def _default_dependencies() -> PipelineDependencies:
         build_writer_chain,
     )
 
+    from src.tools.tools import build_scoped_scraper, search_result_urls
+
     activity = _ActivityEmitter()
+    # These dependencies are built per run, so this only carries the URLs that
+    # this run's web_search returned into this run's Reader.
+    source_urls: list[str] = []
 
     async def search(topic: str) -> SearchOutput:
         agent = build_search_agent()
@@ -179,10 +184,11 @@ def _default_dependencies() -> PipelineDependencies:
             if isinstance(message, ToolMessage)
         )
         reader_context = "\n\n".join(part for part in (summary, tool_context) if part)
+        source_urls.extend(search_result_urls(tool_context))
         return SearchOutput(summary=summary, reader_context=reader_context)
 
     async def reader(topic: str, search_results: str) -> str:
-        agent = build_reader_agent()
+        agent = build_reader_agent(scraper=build_scoped_scraper(source_urls))
         prompt = (
             "Based on these search results about "
             f"'{topic}', scrape the most relevant URL for deeper content.\n\n"
