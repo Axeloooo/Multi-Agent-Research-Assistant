@@ -51,5 +51,10 @@
     "typescript-eslint": "^8.46.2",
     "vite": "^7.2.2",
     "vitest": "^4.0.7"
+  },
+  "overrides": {
+    "@joshwooding/vite-plugin-react-docgen-typescript": {
+      "glob": "^14.0.7"
+    }
   }
 }
